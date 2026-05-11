@@ -1,0 +1,82 @@
+# CODING 示例项目 Docker 压测指引 (快速上手版)
+
+本指引适用于在无法提供合法 HTTPS 证书的内网环境下，使用 Docker 对 CODING 仓库进行性能测试。
+
+---
+
+## 一、 环境准备
+1. **Docker**: 确保已安装并启动（支持 `docker build` 和 `docker run`）。
+  --安装步骤参考：https://km.cwoa.net/overview?source=department&principalId=aff325ebf3b7424bb1e52e3aa5b4fd56&principalType=DOC&operationSource=DEPT
+
+2.拉取coding的gpt压测工具(选择其一拉取)：
+https://code.cwoa.net/soft-fy19-canway-devops/monorepo/custom/git-performance-tool.git 
+https://bkcode.cwoa.net/Canway/monorepo/custom/git-performance-tool.git
+  
+3.拉取示例项目后推送到coding
+示例项目1： https://code.cwoa.net/soft-fy19-canway-devops/monorepo/custom/git-performance-data-express.git 
+示例项目2： https://bkcode.cwoa.net/Canway/monorepo/custom/chalk.git
+
+4.配置yanl文件：
+在项目根目录创建或修改 `bench.yaml`：
+platform: <platform>                  # 替换为用户提供的平台名称
+
+environment_url: <environment_url>    # 替换为用户提供的 Git 服务地址
+
+auth:
+  type: https
+  username: <username>                # 替换为用户名
+  token: <token>                      # 替换为 Token
+
+scenario:
+  types:
+    - clone
+    - pull
+    - push
+  concurrency: 20                     # 可根据用户需求调整
+  duration: 60s
+  warmup: 15s
+  timeout: 60s
+  template_size: small                # small/medium/large 
+
+workspace:
+  output_dir: ./results
+  cleanup: true
+
+repositories:
+  - name: <repo-name>                 # 仓库短名，用于日志显示
+    path: <repo-path>                 # 仓库路径，不含 host，如 group/project
+
+
+
+5.由于工具默认强制要求 HTTPS，内网环境下需修改源码以支持 HTTP 协议:
+ 1. bench.yaml 处类型需修改为 http
+ 2. 修改文件：`src/config/schema.ts :
+     将 `AuthSchema` 中的 `type: z.literal('https')` 修改为 `type: z.enum(['https', 'http'])`。
+     将 `environment_url` 中 .refine((u) => u.startsWith('https://') 修改为 .refine((u) => u.startsWith('https://') || u.startsWith('http://') 。
+	 
+6.构建镜像：docker compose build
+  或执行等价命令：docker build -t git-perf-tool:dev .   （注意：dev 后存在“.”）	 
+
+7.数据预热： 此步骤会探测仓库 SHA 并生成 push 测试用的二进制数据包。 
+ docker compose run --rm bench prepare bench.yaml
+ 
+如出现域名解析问题，使用 `--add-host` 解决域名解析问题
+docker run --rm \
+  -v "$(pwd):/work" \
+  --add-host e.perftest7.com:10.10.26.158 \
+  git-perf-tool:dev prepare bench.yaml
+
+8.正式压测：docker compose run --rm bench run bench.yaml
+ 
+如出现域名解析问题，使用 `--add-host` 解决域名解析问题：
+docker run --rm \
+  -v "$(pwd):/work" \
+  --add-host e.perftest7.com:10.10.26.158 \
+  git-perf-tool:dev run bench.yaml
+
+9.结果查看
+压测完成后，结果保存在 `results/` 目录：
+*   **HTML 报告**: `results/report-xxxx.html` (直接用浏览器打开，查看 RPS、成功率和 P95 延迟曲线)。
+*   **JSON 数据**: `results/result-xxxx.json` (用于原始数据留存)。
+	 
+
