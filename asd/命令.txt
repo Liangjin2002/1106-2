@@ -1,0 +1,25 @@
+# 设置变量
+NAMESPACE="bk-code"
+POD_NAME=$(kubectl get pods -n $NAMESPACE -l app=bk-code-code-manage -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || kubectl get pods -n $NAMESPACE | grep '^bk-code-code-manage' | head -1 | awk '{print $1}')
+
+# 验证 Pod 是否获取成功
+echo "Using Pod: $POD_NAME in namespace: $NAMESPACE"
+
+# 1. 拷贝工具
+kubectl cp ./markdown-migration-1.0.0-all.jar $NAMESPACE/$POD_NAME:/tmp/markdown-migration-1.0.0-all.jar
+
+# 2. 进入 Pod
+kubectl exec -it $POD_NAME -n $NAMESPACE -- bash
+
+# 3. 预览迁移（在 Pod 内执行）
+java -jar /tmp/markdown-migration-1.0.0-all.jar \
+  '--db-url=jdbc:mysql://bk-code-mariadb:3306/devops_code_code_manage?useSSL=false&characterEncoding=utf8' \
+  --db-user=bkcode \
+  --db-password=bkcode \
+  --dry-run
+
+# 4. 正式迁移（在 Pod 内执行）
+java -jar /tmp/markdown-migration-1.0.0-all.jar \
+  '--db-url=jdbc:mysql://bk-code-mariadb:3306/devops_code_code_manage?useSSL=false&characterEncoding=utf8' \
+  --db-user=bkcode \
+  --db-password=bkcode# 设置变量
